@@ -1,0 +1,44 @@
+
+services:
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: bookstore_db
+    environment:
+      - ACCEPT_EULA=Y
+      - MSSQL_SA_PASSWORD=StrongPass123!
+    ports:
+      - "1433:1433"
+    volumes:
+      - sqldata:/var/opt/mssql
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+      # ИЗМЕНЕНО: монтируем в папку /scripts/
+      - ./docker/mssql/entrypoint.sh:/scripts/entrypoint.sh
+    # ИЗМЕНЕНО: указываем новый путь к скрипту
+    entrypoint: /bin/bash /scripts/entrypoint.sh
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'StrongPass123!' -C -Q 'SELECT 1' -b || exit 1"]
+      interval: 10s
+      retries: 5
+      start_period: 15s
+
+  backend:
+    build: ./backend
+    container_name: bookstore_backend
+    ports:
+      - "5000:5000"
+    env_file:
+      - ./backend/.env
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    container_name: bookstore_frontend
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+
+volumes:
+  sqldata:
